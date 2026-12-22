@@ -11968,6 +11968,109 @@ async function verificarContratoProdutor(produtorId){
 
   }
 }
+function valorMensalidadeTG(produtorId){
+  const produtor = state.produtores.find(
+    p => String(p.id) === String(produtorId)
+  );
+
+  if(Number(produtor?.valor_mensalidade) > 0){
+    return Number(produtor.valor_mensalidade);
+  }
+
+  const historico = (state.pagamentos_produtores || [])
+    .filter(p =>
+      String(p.produtor_id) === String(produtorId)
+    )
+    .sort((a,b) =>
+      (b.competencia_ano * 100 + b.competencia_mes) -
+      (a.competencia_ano * 100 + a.competencia_mes)
+    );
+
+  return Number(historico[0]?.valor || 300);
+}
+
+function editarMensalidadeTG(produtorId){
+
+  if(isProdutor() || !uid()) return;
+
+  const produtor = state.produtores.find(
+    p => String(p.id) === String(produtorId)
+  );
+
+  if(!produtor) return;
+
+  const atual = valorMensalidadeTG(produtorId);
+  const valores = [300, 400, 500, 1000, 1200];
+
+  modal(
+    '✏️ Editar mensalidade',
+    `
+    <div class="card">
+      <strong>${esc(produtor.nome)}</strong>
+    </div>
+
+    <div class="field">
+      <label>Valor mensal da assistência</label>
+
+      <select id="novoValorMensalidade" required>
+
+        ${valores.map(v => `
+          <option value="${v}"
+            ${v === atual ? 'selected' : ''}>
+            R$ ${v.toFixed(2)}
+          </option>
+        `).join('')}
+
+      </select>
+    </div>
+    `,
+
+    async e => {
+
+      e.preventDefault();
+
+      const valor = Number(
+        $('#novoValorMensalidade').value
+      );
+
+      if(!valores.includes(valor)) return;
+
+      try {
+
+        const rows = await api(
+          '/rest/v1/produtores?id=eq.' +
+          encodeURIComponent(produtorId) +
+          '&user_id=eq.' +
+          encodeURIComponent(uid()),
+          {
+            method:'PATCH',
+            body:JSON.stringify({
+              valor_mensalidade:valor
+            })
+          }
+        );
+
+        if(!Array.isArray(rows) || rows.length !== 1){
+          throw new Error('Produtor não atualizado');
+        }
+
+        Object.assign(produtor, rows[0]);
+
+        await loadAll();
+
+        abrirFinanceiroProdutorTecnico(produtorId);
+
+        toast('✓ Mensalidade atualizada');
+
+      }catch(err){
+
+        console.error(err);
+        toast('Erro ao atualizar mensalidade');
+
+      }
+    }
+  );
+}
 function abrirFinanceiroProdutorTecnico(produtorId){
 
   const produtor =
