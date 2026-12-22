@@ -3460,9 +3460,7 @@ function montarRelatorioFinanceiroTecnico(
 
         });
 
-    return Number(
-      historico[0]?.valor || 300
-    );
+   return valorMensalidadeTG(id);
 
   }
 
@@ -5493,10 +5491,8 @@ function renderFinanceiroTecnico(){
         });
 
 
-    return Number(
-      historico[0]?.valor || 300
-    );
-  }
+    return valorMensalidadeTG(produtorId);
+    }
 
 
   // =====================================
@@ -12201,12 +12197,9 @@ function abrirFinanceiroProdutorTecnico(produtorId){
 
 
   const valorAtual =
-    pagamentoAtual
-      ? Number(
-          pagamentoAtual.valor || 300
-        )
-      : 300;
-
+  pagamentoAtual
+    ? Number(pagamentoAtual.valor || 0)
+    : valorMensalidadeTG(produtorId);
 
   const w =
     $('#modalWrap');
@@ -12330,6 +12323,16 @@ function abrirFinanceiroProdutorTecnico(produtorId){
 
       </div>
 
+      <button
+  type="button"
+  class="btn btn-block"
+  id="editarMensalidadeFinanceiro"
+  style="margin-top:10px;">
+
+  ✏️ EDITAR MENSALIDADE
+
+</button>
+
 
       <h3 style="margin-top:22px;">
         🧾 Histórico de pagamentos
@@ -12450,6 +12453,9 @@ function abrirFinanceiroProdutorTecnico(produtorId){
   $('#closeModal').onclick =
     closeModal;
 
+  $('#editarMensalidadeFinanceiro').onclick = () => {
+  editarMensalidadeTG(produtorId);
+};
 
   const btnPagamento =
     $('#registrarPagamentoFinanceiro');
@@ -12783,7 +12789,7 @@ async function abrirPagamentoProdutor(produtorId){
       <input
         type="number"
         id="pagamentoValor"
-        value="300.00"
+        value="${valorMensalidadeTG(produtorId).toFixed(2)}"
         min="0"
         step="0.01"
         required>
