@@ -5795,6 +5795,13 @@ const pagamentosRecebidosMes =
       .join('');
 }
 function renderAll(){
+  state.produtores.sort((a, b) =>
+    String(a.nome || '').localeCompare(
+      String(b.nome || ''),
+      'pt-BR',
+      { sensitivity: 'base' }
+    )
+  );
  $('#sProd').textContent=state.produtores.length;$('#sProp').textContent=state.propriedades.length;$('#sTal').textContent=state.talhoes.length;$('#sSaf').textContent=state.safras.filter(s=>s.status!=='encerrada').length;
  renderProdutores();renderPropriedades();renderTalhoes();renderSafras();renderCadastroCampo();renderAtividadesTG();if(isProdutor()){renderProdutorLavoura();renderProdutorManejos();renderProdutorProtocolo();renderProdutorHistorico();renderProdutorFicha();renderProdutorInicio();}renderDash();
 renderFinanceiroTecnico();renderProdutorFinanceiro();renderProdutorProducao();atualizarStatusFinanceiro();
