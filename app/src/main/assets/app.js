@@ -3503,7 +3503,7 @@ function montarRelatorioFinanceiroTecnico(
         status='pago';
 
       }else if(
-        hoje>limitePagamento
+        hoje > limiteMensalTG(produtor.id, anoAtual, mesAtual)
       ){
 
         status='atraso';
@@ -3694,10 +3694,7 @@ function montarRelatorioFinanceiroTecnico(
                       :`
                         <div class="meta">
                           Vencimento:
-                          28/${String(
-                            mesAtual
-                          ).padStart(2,'0')}
-                          /${anoAtual}
+                         ${dateBR(dataVencimentoIsoTG(item.produtor.id, anoAtual, mesAtual))}
                         </div>
                       `
                   }
@@ -5592,7 +5589,7 @@ const pagamentosRecebidosMes =
           'pago';
 
       }else if(
-        hoje > limitePagamento
+        hoje > limiteMensalTG(produtor.id, anoAtual, mesAtual)
       ){
 
         status =
@@ -5742,9 +5739,7 @@ const pagamentosRecebidosMes =
                     : `
                       <div class="meta">
                         Vencimento:
-                        28/${String(
-                          mesAtual
-                        ).padStart(2,'0')}/${anoAtual}
+                        ${dateBR(dataVencimentoIsoTG(item.produtor.id, anoAtual, mesAtual))}
                       </div>
                     `
                 }
@@ -11298,7 +11293,7 @@ async function renderProdutorFinanceiro(){
       <div class="card-row" style="margin-top:14px;">
         <div>
           <div class="meta">Vencimento</div>
-          <strong>Todo dia 28</strong>
+          <strong>Todo dia ${String(diaVencimentoTG(produtorId)).padStart(2,'0')}</strong>
         </div>
 
         <div style="text-align:right;">
@@ -11479,11 +11474,9 @@ async function renderProdutorFinanceiro(){
   const ano = hoje.getFullYear();
   const mes = hoje.getMonth();
 
-  const vencimento = new Date(ano, mes, 28);
-  vencimento.setHours(0,0,0,0);
-
-  const limite = new Date(vencimento);
-  limite.setDate(limite.getDate() + 5);
+  const produtorId = state.perfilUsuario?.produtor_id;
+const vencimento = vencimentoMensalTG(produtorId, ano, mes + 1);
+const limite = limiteMensalTG(produtorId, ano, mes + 1);
 
   const dataBR = d =>
     String(d.getDate()).padStart(2,'0') + '/' +
@@ -11992,6 +11985,34 @@ function valorMensalidadeTG(produtorId){
   return Number(historico[0]?.valor || 300);
 }
 
+function diaVencimentoTG(produtorId){
+  const produtor = state.produtores.find(
+    p => String(p.id) === String(produtorId)
+  );
+  return Number(produtor?.dia_vencimento) === 5 ? 5 : 30;
+}
+
+function vencimentoMensalTG(produtorId, ano, mes){
+  const ultimoDia = new Date(ano, mes, 0).getDate();
+  const dia = Math.min(diaVencimentoTG(produtorId), ultimoDia);
+  return new Date(ano, mes - 1, dia);
+}
+
+function limiteMensalTG(produtorId, ano, mes){
+  const limite = vencimentoMensalTG(produtorId, ano, mes);
+  limite.setDate(limite.getDate() + 5);
+  limite.setHours(23,59,59,999);
+  return limite;
+}
+
+function dataVencimentoIsoTG(produtorId, ano, mes){
+  const data = vencimentoMensalTG(produtorId, ano, mes);
+
+  return data.getFullYear() + '-' +
+    String(data.getMonth() + 1).padStart(2,'0') + '-' +
+    String(data.getDate()).padStart(2,'0');
+}
+
 function editarMensalidadeTG(produtorId){
 
   if(isProdutor() || !uid()) return;
@@ -12003,7 +12024,10 @@ function editarMensalidadeTG(produtorId){
   if(!produtor) return;
 
   const atual = valorMensalidadeTG(produtorId);
-  const valores = [300, 400, 500, 1000, 1200];
+  const valores = [...new Set([300, 400, 500, 1000, 1200, atual])]
+    .sort((a,b) => a-b);
+
+  const diaAtual = Number(produtor.dia_vencimento) === 5 ? 5 : 30;
 
   modal(
     '✏️ Editar mensalidade',
@@ -12014,16 +12038,24 @@ function editarMensalidadeTG(produtorId){
 
     <div class="field">
       <label>Valor mensal da assistência</label>
-
       <select id="novoValorMensalidade" required>
-
         ${valores.map(v => `
-          <option value="${v}"
-            ${v === atual ? 'selected' : ''}>
+          <option value="${v}" ${v === atual ? 'selected' : ''}>
             R$ ${v.toFixed(2)}
           </option>
         `).join('')}
+      </select>
+    </div>
 
+    <div class="field">
+      <label>Dia do vencimento mensal</label>
+      <select id="novoDiaVencimento" required>
+        <option value="5" ${diaAtual === 5 ? 'selected' : ''}>
+          Todo dia 05
+        </option>
+        <option value="30" ${diaAtual === 30 ? 'selected' : ''}>
+          Todo dia 30
+        </option>
       </select>
     </div>
     `,
@@ -12032,13 +12064,18 @@ function editarMensalidadeTG(produtorId){
 
       e.preventDefault();
 
-      const valor = Number(
-        $('#novoValorMensalidade').value
-      );
+      const valor = Number($('#novoValorMensalidade').value);
+      const dia = Number($('#novoDiaVencimento').value);
 
-      if(!valores.includes(valor)) return;
+      if(!valores.includes(valor) || ![5,30].includes(dia)) return;
 
-      try {
+      const alteracoes = {dia_vencimento:dia};
+
+      if(valor !== atual){
+        alteracoes.valor_mensalidade = valor;
+      }
+
+      try{
 
         const rows = await api(
           '/rest/v1/produtores?id=eq.' +
@@ -12047,9 +12084,7 @@ function editarMensalidadeTG(produtorId){
           encodeURIComponent(uid()),
           {
             method:'PATCH',
-            body:JSON.stringify({
-              valor_mensalidade:valor
-            })
+            body:JSON.stringify(alteracoes)
           }
         );
 
@@ -12063,7 +12098,7 @@ function editarMensalidadeTG(produtorId){
 
         abrirFinanceiroProdutorTecnico(produtorId);
 
-        toast('✓ Mensalidade atualizada');
+        toast('✓ Mensalidade e vencimento atualizados');
 
       }catch(err){
 
@@ -12178,7 +12213,7 @@ function abrirFinanceiroProdutorTecnico(produtorId){
     cor =
       '#287147';
 
-  }else if(hoje > limite){
+ }else if(hoje > limiteMensalTG(produtorId, anoAtual, mesAtual)){
 
     statusTexto =
       '🔴 EM ATRASO';
@@ -12303,9 +12338,7 @@ function abrirFinanceiroProdutorTecnico(produtorId){
               `
               : `
                 Vencimento:
-                28/${String(
-                  mesAtual
-                ).padStart(2,'0')}/${anoAtual}
+               ${dateBR(dataVencimentoIsoTG(produtorId, anoAtual, mesAtual))}
               `
           }
 
@@ -12894,9 +12927,8 @@ async function abrirPagamentoProdutor(produtorId){
           String(mes).padStart(2,'0');
 
         const dataVencimento =
-          `${ano}-${mesTexto}-28`;
-
-
+  dataVencimentoIsoTG(produtorId, ano, mes);
+        
         const numeroRecibo =
           'TG-' +
           ano +
